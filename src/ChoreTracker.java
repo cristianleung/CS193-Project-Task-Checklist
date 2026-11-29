@@ -7,6 +7,7 @@ public class ChoreTracker {
         List<Task> tasks = new ArrayList<>();
 
         try (Scanner input = new Scanner(System.in)) {
+            // Show the menu again after each action.
             while (true) {
                 printMenu();
                 if (!input.hasNextLine()) {
@@ -14,9 +15,10 @@ public class ChoreTracker {
                 }
 
                 String choice = input.nextLine().trim();
+                clearScreen();
                 switch (choice) {
                     case "1":
-                        addTask(input, tasks, false);
+                        chooseTaskType(input, tasks);
                         break;
                     case "2":
                         viewActiveTasks(tasks);
@@ -25,28 +27,67 @@ public class ChoreTracker {
                         finishChore(input, tasks);
                         break;
                     case "4":
-                        return;
-                    case "5":
-                        addTask(input, tasks, true);
-                        break;
-                    case "6":
                         logPractice(input, tasks);
                         break;
+                    case "5":
+                        return;
                     default:
-                        System.out.println("Choose an option from 1 to 6.");
+                        System.out.println("Choose an option from 1 to 5.");
                 }
             }
         }
     }
 
     private static void printMenu() {
-        System.out.println("\n1. Add chore");
+        System.out.println("\n=== Chore and Practice Tracker ===\n");
+        System.out.println("1. Create task");
         System.out.println("2. View active tasks");
         System.out.println("3. Finish chore");
-        System.out.println("4. Exit");
-        System.out.println("5. Add practice goal");
-        System.out.println("6. Log practice minutes");
-        System.out.print("Choose an option: ");
+        System.out.println("4. Log practice minutes");
+        System.out.println("5. Exit");
+        System.out.print("\nChoose an option: ");
+    }
+
+    private static void clearScreen() {
+        String terminal = System.getenv("TERM");
+        boolean supportsAnsi = (terminal != null && !terminal.equals("dumb")) || System.getenv("WT_SESSION") != null;
+        if (System.console() != null && supportsAnsi) {
+            System.out.print("\033[2J\033[H");
+            System.out.flush();
+        } else {
+            // Clears the screen with spaces.
+            for (int i = 0; i < 40; i++) {
+                System.out.println();
+            }
+        }
+    }
+
+    private static void chooseTaskType(Scanner input, List<Task> tasks) {
+        System.out.println("=== Create task ===\n");
+        System.out.println("1. Chore");
+        System.out.println("2. Practice goal");
+        System.out.println("0. Back");
+        System.out.print("\nChoose a task type: ");
+        if (!input.hasNextLine()) {
+            return;
+        }
+
+        String choice = input.nextLine().trim();
+        clearScreen();
+        switch (choice) {
+            case "1":
+                System.out.println("=== New chore ===\n");
+                addTask(input, tasks, false);
+                break;
+            case "2":
+                System.out.println("=== New practice goal ===\n");
+                addTask(input, tasks, true);
+                break;
+            case "0":
+                break;
+            default:
+                System.out.println("Choose 1 or 2 to create a task, or 0 to go back.");
+        }
     }
 
     private static void addTask(Scanner input, List<Task> tasks, boolean practiceGoal) {
@@ -61,6 +102,7 @@ public class ChoreTracker {
             return;
         }
 
+        // Chores use zero because only practice goals have a time target.
         int targetMinutes = 0;
         if (practiceGoal) {
             targetMinutes = readPositiveNumber(input, "Target minutes: ");
@@ -74,6 +116,7 @@ public class ChoreTracker {
     }
 
     private static List<Task> activeTasks(List<Task> tasks) {
+        // Keep finished tasks in memory and show only unfinished ones.
         List<Task> active = new ArrayList<>();
         for (Task task : tasks) {
             if (!task.isComplete()) {
@@ -84,6 +127,7 @@ public class ChoreTracker {
     }
 
     private static void viewActiveTasks(List<Task> tasks) {
+        System.out.println("=== Active tasks ===\n");
         List<Task> active = activeTasks(tasks);
         if (active.isEmpty()) {
             System.out.println("No active tasks.");
@@ -99,6 +143,7 @@ public class ChoreTracker {
     }
 
     private static void finishChore(Scanner input, List<Task> tasks) {
+        System.out.println("=== Finish chore ===\n");
         Task chore = chooseTask(input, tasks, false);
         if (chore != null) {
             chore.finishChore();
@@ -107,6 +152,7 @@ public class ChoreTracker {
     }
 
     private static void logPractice(Scanner input, List<Task> tasks) {
+        System.out.println("=== Log practice minutes ===\n");
         Task goal = chooseTask(input, tasks, true);
         if (goal == null) {
             return;
@@ -125,6 +171,7 @@ public class ChoreTracker {
     }
 
     private static Task chooseTask(Scanner input, List<Task> tasks, boolean practiceGoal) {
+        // Show only the task type this action can change.
         List<Task> choices = new ArrayList<>();
         for (Task task : activeTasks(tasks)) {
             if (task.isPracticeGoal() == practiceGoal) {
@@ -138,6 +185,7 @@ public class ChoreTracker {
         }
 
         printTasks(choices);
+        System.out.println();
         int number = readPositiveNumber(input, practiceGoal ? "Goal number: " : "Chore number: ");
         if (number == 0) {
             return null;
@@ -155,6 +203,7 @@ public class ChoreTracker {
             return 0;
         }
 
+        // Return zero when the input is invalid or missing.
         int number;
         try {
             number = Integer.parseInt(input.nextLine().trim());
