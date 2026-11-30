@@ -1,3 +1,5 @@
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -24,15 +26,12 @@ public class ChoreTracker {
                         viewActiveTasks(tasks);
                         break;
                     case "3":
-                        finishChore(input, tasks);
+                        finishTask(input, tasks);
                         break;
                     case "4":
-                        logPractice(input, tasks);
-                        break;
-                    case "5":
                         return;
                     default:
-                        System.out.println("Choose an option from 1 to 5.");
+                        System.out.println("Choose an option from 1 to 4.");
                 }
             }
         }
@@ -42,15 +41,15 @@ public class ChoreTracker {
         System.out.println("\n=== Chore and Practice Tracker ===\n");
         System.out.println("1. Create task");
         System.out.println("2. View active tasks");
-        System.out.println("3. Finish chore");
-        System.out.println("4. Log practice minutes");
-        System.out.println("5. Exit");
+        System.out.println("3. Finish task");
+        System.out.println("4. Exit");
         System.out.print("\nChoose an option: ");
     }
 
     private static void clearScreen() {
         String terminal = System.getenv("TERM");
-        boolean supportsAnsi = (terminal != null && !terminal.equals("dumb")) || System.getenv("WT_SESSION") != null;
+        boolean supportsAnsi = (terminal != null && !terminal.equals("dumb"))
+                || System.getenv("WT_SESSION") != null;
         if (System.console() != null && supportsAnsi) {
             System.out.print("\033[2J\033[H");
             System.out.flush();
@@ -111,8 +110,53 @@ public class ChoreTracker {
             }
         }
 
-        tasks.add(new Task(name, targetMinutes));
+        Boolean weekly = askWeeklyRepeat(input);
+        if (weekly == null) {
+            return;
+        }
+
+        // A blank response leaves the task without a due date.
+        LocalDate dueDate = null;
+        while (true) {
+            System.out.print("Due date (YYYY-MM-DD, or Enter to skip): ");
+            if (!input.hasNextLine()) {
+                return;
+            }
+
+            String date = input.nextLine().trim();
+            if (date.isEmpty()) {
+                break;
+            }
+
+            try {
+                dueDate = LocalDate.parse(date);
+                break;
+            } catch (DateTimeParseException e) {
+                System.out.println("Enter a valid date like 2026-12-01, or press Enter to skip.");
+            }
+        }
+
+        tasks.add(new Task(name, targetMinutes, weekly, dueDate));
         System.out.println("Added: " + name);
+    }
+
+    private static Boolean askWeeklyRepeat(Scanner input) {
+        while (true) {
+            System.out.print("Repeat weekly? (y/n): ");
+            if (!input.hasNextLine()) {
+                // Cancel creation if input ends before the user chooses.
+                return null;
+            }
+
+            String answer = input.nextLine().trim();
+            if (answer.equalsIgnoreCase("y") || answer.equalsIgnoreCase("yes")) {
+                return true;
+            }
+            if (answer.equalsIgnoreCase("n") || answer.equalsIgnoreCase("no")) {
+                return false;
+            }
+            System.out.println("Enter y for yes or n for no.");
+        }
     }
 
     private static List<Task> activeTasks(List<Task> tasks) {
@@ -137,27 +181,52 @@ public class ChoreTracker {
     }
 
     private static void printTasks(List<Task> tasks) {
+        LocalDate today = LocalDate.now();
         for (int i = 0; i < tasks.size(); i++) {
-            System.out.println((i + 1) + ". " + tasks.get(i));
+            Task task = tasks.get(i);
+            LocalDate dueDate = task.getDueDate();
+            String label = task.toString();
+            if (dueDate != null) {
+                label += " | Due " + dueDate;
+                // A task can still be finished on its due date.
+                if (dueDate.isBefore(today)) {
+                    label += " [OVERDUE]";
+                }
+            }
+            System.out.println((i + 1) + ". " + label);
         }
     }
 
-    private static void finishChore(Scanner input, List<Task> tasks) {
-        System.out.println("=== Finish chore ===\n");
-        Task chore = chooseTask(input, tasks, false);
-        if (chore != null) {
-            chore.finishChore();
-            System.out.println("Finished: " + chore.getName());
-        }
-    }
-
-    private static void logPractice(Scanner input, List<Task> tasks) {
-        System.out.println("=== Log practice minutes ===\n");
-        Task goal = chooseTask(input, tasks, true);
-        if (goal == null) {
+    private static void finishTask(Scanner input, List<Task> tasks) {
+        System.out.println("=== Finish task ===\n");
+        List<Task> choices = activeTasks(tasks);
+        if (choices.isEmpty()) {
+            System.out.println("No active tasks.");
             return;
         }
 
+        printTasks(choices);
+        System.out.println();
+        int number = readPositiveNumber(input, "Task number: ");
+        if (number == 0) {
+            return;
+        }
+        if (number > choices.size()) {
+            System.out.println("Choose one of the listed numbers.");
+            return;
+        }
+
+        Task task = choices.get(number - 1);
+        // Practice goals finish only after enough minutes are logged.
+        if (task.isPracticeGoal()) {
+            logPractice(input, task);
+        } else {
+            task.finishChore();
+            System.out.println("Finished: " + task.getName());
+        }
+    }
+
+    private static void logPractice(Scanner input, Task goal) {
         int minutes = readPositiveNumber(input, "Minutes practiced: ");
         if (minutes == 0) {
             return;
@@ -168,33 +237,6 @@ public class ChoreTracker {
         if (goal.isComplete()) {
             System.out.println("Goal complete: " + goal.getName());
         }
-    }
-
-    private static Task chooseTask(Scanner input, List<Task> tasks, boolean practiceGoal) {
-        // Show only the task type this action can change.
-        List<Task> choices = new ArrayList<>();
-        for (Task task : activeTasks(tasks)) {
-            if (task.isPracticeGoal() == practiceGoal) {
-                choices.add(task);
-            }
-        }
-
-        if (choices.isEmpty()) {
-            System.out.println(practiceGoal ? "No active practice goals." : "No active chores.");
-            return null;
-        }
-
-        printTasks(choices);
-        System.out.println();
-        int number = readPositiveNumber(input, practiceGoal ? "Goal number: " : "Chore number: ");
-        if (number == 0) {
-            return null;
-        }
-        if (number > choices.size()) {
-            System.out.println("Choose one of the listed numbers.");
-            return null;
-        }
-        return choices.get(number - 1);
     }
 
     private static int readPositiveNumber(Scanner input, String prompt) {
