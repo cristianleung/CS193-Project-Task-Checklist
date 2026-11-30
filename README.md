@@ -33,7 +33,7 @@ I want one place to track chores and music practice. Chores can be checked off i
 - [ ] Add optional task descriptions and due dates.
 - [ ] Add task categories.
 - [ ] Attach useful links or files to tasks.
-- [ ] Filter the checklist.
+- [x] Filter the checklist.
 - [ ] Make the tracker usable across devices.
 - [ ] Improve the interface.
 

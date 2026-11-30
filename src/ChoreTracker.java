@@ -24,7 +24,7 @@ public class ChoreTracker {
                         chooseTaskType(input, tasks);
                         break;
                     case "2":
-                        viewActiveTasks(tasks);
+                        viewActiveTasks(input, tasks);
                         break;
                     case "3":
                         finishTask(input, tasks);
@@ -174,11 +174,41 @@ public class ChoreTracker {
         return active;
     }
 
-    private static void viewActiveTasks(List<Task> tasks) {
-        System.out.println("=== Active tasks ===\n");
+    private static void viewActiveTasks(Scanner input, List<Task> tasks) {
+        System.out.println("=== View active tasks ===\n");
+        System.out.println("1. All");
+        System.out.println("2. Chores");
+        System.out.println("3. Practice");
+        System.out.println("0. Back");
+        System.out.print("\nChoose a view: ");
+        if (!input.hasNextLine()) {
+            return;
+        }
+
+        String choice = input.nextLine().trim();
+        clearScreen();
+
+        // Filter a separate list so Finish task can still show all active tasks.
         List<Task> active = activeTasks(tasks);
+        switch (choice) {
+            case "1":
+                break;
+            case "2":
+                active.removeIf(Task::isPracticeGoal);
+                break;
+            case "3":
+                active.removeIf(task -> !task.isPracticeGoal());
+                break;
+            case "0":
+                return;
+            default:
+                System.out.println("Choose 1, 2, or 3 to view tasks, or 0 to go back.");
+                return;
+        }
+
+        System.out.println("=== Active tasks ===\n");
         if (active.isEmpty()) {
-            System.out.println("No active tasks.");
+            System.out.println("No active tasks in this view.");
             return;
         }
         printTasks(active);
