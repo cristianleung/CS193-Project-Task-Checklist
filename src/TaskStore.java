@@ -1,4 +1,5 @@
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -10,12 +11,14 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 public class TaskStore {
     private static final Path SAVE_FILE = Paths.get("tasks.txt").toAbsolutePath();
     private static final String PREVIOUS_HEADER = "# ChoreTracker tasks v1";
-    private static final String WEEK_HEADER = "# ChoreTracker tasks v2\t";
+    private static final String PREVIOUS_WEEK_HEADER = "# ChoreTracker tasks v2\t";
+    private static final String WEEK_HEADER = "# ChoreTracker tasks v3\t";
 
     // Capture the week at launch so it stays consistent until the next restart.
     private static final LocalDate CURRENT_WEEK =
@@ -31,13 +34,14 @@ public class TaskStore {
         }
 
         String firstLine = lines.isEmpty() ? "" : lines.get(0);
-        boolean hasSavedWeek = firstLine.startsWith(WEEK_HEADER);
+        boolean hasDescription = firstLine.startsWith(WEEK_HEADER);
+        boolean hasSavedWeek = hasDescription || firstLine.startsWith(PREVIOUS_WEEK_HEADER);
         boolean hasHeader = hasSavedWeek || firstLine.equals(PREVIOUS_HEADER);
         LocalDate savedWeek = hasSavedWeek ? readSavedWeek(firstLine) : CURRENT_WEEK;
 
         for (int i = hasHeader ? 1 : 0; i < lines.size(); i++) {
             try {
-                tasks.add(readTask(lines.get(i), hasHeader));
+                tasks.add(readTask(lines.get(i), hasHeader, hasDescription));
             } catch (IllegalArgumentException | DateTimeParseException e) {
                 throw new IOException("Invalid task on line " + (i + 1) + ".", e);
             }
@@ -59,7 +63,7 @@ public class TaskStore {
     private static LocalDate readSavedWeek(String header) throws IOException {
         LocalDate weekStart;
         try {
-            weekStart = LocalDate.parse(header.substring(WEEK_HEADER.length()));
+            weekStart = LocalDate.parse(header.substring(header.indexOf('\t') + 1));
         } catch (DateTimeParseException e) {
             throw new IOException("Invalid week-start date on line 1.", e);
         }
@@ -69,9 +73,12 @@ public class TaskStore {
         return weekStart;
     }
 
-    private static Task readTask(String line, boolean hasHeader) {
+    private static Task readTask(String line, boolean hasHeader, boolean hasDescription) {
         // Keeping the name last lets it contain tabs without breaking the other fields.
         int fieldCount = hasHeader ? 6 : 4;
+        if (hasDescription) {
+            fieldCount++;
+        }
         String[] fields = line.split("\t", fieldCount);
         if (fields.length != fieldCount || fields[fieldCount - 1].trim().isEmpty()) {
             throw new IllegalArgumentException();
@@ -86,7 +93,10 @@ public class TaskStore {
 
         boolean weekly = hasHeader && readBoolean(fields[3]);
         LocalDate dueDate = hasHeader && !fields[4].isEmpty() ? LocalDate.parse(fields[4]) : null;
-        Task task = new Task(fields[fieldCount - 1], target, weekly, dueDate);
+        String description = hasDescription
+                ? new String(Base64.getDecoder().decode(fields[5]), StandardCharsets.UTF_8)
+                : "";
+        Task task = new Task(fields[fieldCount - 1], target, weekly, dueDate, description);
         if (task.isPracticeGoal()) {
             task.logMinutes(logged);
         } else if (complete) {
@@ -108,7 +118,12 @@ public class TaskStore {
         for (Task task : tasks) {
             LocalDate dueDate = task.getDueDate();
             String date = dueDate == null ? "" : dueDate.toString();
-            lines.add(task.getTargetMinutes() + "\t" + task.getLoggedMinutes() + "\t" + task.isComplete() + "\t" + task.isWeekly() + "\t" + date + "\t" + task.getName());
+            // Encoding keeps tabs in descriptions from being read as field separators.
+            String description = Base64.getEncoder()
+                    .encodeToString(task.getDescription().getBytes(StandardCharsets.UTF_8));
+            lines.add(task.getTargetMinutes() + "\t" + task.getLoggedMinutes() + "\t"
+                    + task.isComplete() + "\t" + task.isWeekly() + "\t" + date + "\t"
+                    + description + "\t" + task.getName());
         }
 
         // Write a temporary file first so a failed write leaves the last save intact.

@@ -5,6 +5,7 @@ import java.time.temporal.TemporalAdjusters;
 
 public class Task {
     private final String name;
+    private final String description;
     private final int targetMinutes;
     private final boolean weekly;
     private LocalDate dueDate;
@@ -21,14 +22,23 @@ public class Task {
     }
 
     public Task(String name, int targetMinutes, boolean weekly, LocalDate dueDate) {
+        this(name, targetMinutes, weekly, dueDate, "");
+    }
+
+    public Task(String name, int targetMinutes, boolean weekly, LocalDate dueDate, String description) {
         this.name = name;
         this.targetMinutes = targetMinutes;
         this.weekly = weekly;
         this.dueDate = dueDate;
+        this.description = description;
     }
 
     public String getName() {
         return name;
+    }
+
+    public String getDescription() {
+        return description;
     }
 
     public int getTargetMinutes() {

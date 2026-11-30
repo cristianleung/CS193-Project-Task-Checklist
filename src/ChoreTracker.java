@@ -139,7 +139,13 @@ public class ChoreTracker {
             }
         }
 
-        tasks.add(new Task(name, targetMinutes, weekly, dueDate));
+        System.out.print("Description (or Enter to skip): ");
+        if (!input.hasNextLine()) {
+            return;
+        }
+        String description = input.nextLine().trim();
+
+        tasks.add(new Task(name, targetMinutes, weekly, dueDate, description));
         TaskStore.save(tasks);
         System.out.println("Added: " + name);
     }
@@ -228,6 +234,9 @@ public class ChoreTracker {
                 }
             }
             System.out.println((i + 1) + ". " + label);
+            if (!task.getDescription().isEmpty()) {
+                System.out.println("   " + task.getDescription());
+            }
         }
     }
 
