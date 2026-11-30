@@ -1,3 +1,4 @@
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -6,9 +7,9 @@ import java.util.Scanner;
 
 public class ChoreTracker {
     public static void main(String[] args) {
-        List<Task> tasks = new ArrayList<>();
-
         try (Scanner input = new Scanner(System.in)) {
+            List<Task> tasks = TaskStore.load();
+
             // Show the menu again after each action.
             while (true) {
                 printMenu();
@@ -34,6 +35,8 @@ public class ChoreTracker {
                         System.out.println("Choose an option from 1 to 4.");
                 }
             }
+        } catch (IOException e) {
+            System.err.println("Could not load or save tasks.txt: " + e.getMessage());
         }
     }
 
@@ -61,7 +64,7 @@ public class ChoreTracker {
         }
     }
 
-    private static void chooseTaskType(Scanner input, List<Task> tasks) {
+    private static void chooseTaskType(Scanner input, List<Task> tasks) throws IOException {
         System.out.println("=== Create task ===\n");
         System.out.println("1. Chore");
         System.out.println("2. Practice goal");
@@ -89,7 +92,7 @@ public class ChoreTracker {
         }
     }
 
-    private static void addTask(Scanner input, List<Task> tasks, boolean practiceGoal) {
+    private static void addTask(Scanner input, List<Task> tasks, boolean practiceGoal) throws IOException {
         System.out.print(practiceGoal ? "Practice goal name: " : "Chore name: ");
         if (!input.hasNextLine()) {
             return;
@@ -137,6 +140,7 @@ public class ChoreTracker {
         }
 
         tasks.add(new Task(name, targetMinutes, weekly, dueDate));
+        TaskStore.save(tasks);
         System.out.println("Added: " + name);
     }
 
@@ -197,7 +201,7 @@ public class ChoreTracker {
         }
     }
 
-    private static void finishTask(Scanner input, List<Task> tasks) {
+    private static void finishTask(Scanner input, List<Task> tasks) throws IOException {
         System.out.println("=== Finish task ===\n");
         List<Task> choices = activeTasks(tasks);
         if (choices.isEmpty()) {
@@ -219,20 +223,22 @@ public class ChoreTracker {
         Task task = choices.get(number - 1);
         // Practice goals finish only after enough minutes are logged.
         if (task.isPracticeGoal()) {
-            logPractice(input, task);
+            logPractice(input, task, tasks);
         } else {
             task.finishChore();
+            TaskStore.save(tasks);
             System.out.println("Finished: " + task.getName());
         }
     }
 
-    private static void logPractice(Scanner input, Task goal) {
+    private static void logPractice(Scanner input, Task goal, List<Task> tasks) throws IOException {
         int minutes = readPositiveNumber(input, "Minutes practiced: ");
         if (minutes == 0) {
             return;
         }
 
         goal.logMinutes(minutes);
+        TaskStore.save(tasks);
         System.out.println("Progress: " + goal);
         if (goal.isComplete()) {
             System.out.println("Goal complete: " + goal.getName());

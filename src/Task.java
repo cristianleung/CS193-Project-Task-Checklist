@@ -28,6 +28,14 @@ public class Task {
         return name;
     }
 
+    public int getTargetMinutes() {
+        return targetMinutes;
+    }
+
+    public int getLoggedMinutes() {
+        return loggedMinutes;
+    }
+
     public boolean isPracticeGoal() {
         return targetMinutes > 0;
     }
