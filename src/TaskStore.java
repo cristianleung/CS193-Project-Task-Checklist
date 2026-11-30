@@ -5,14 +5,21 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 
 public class TaskStore {
     private static final Path SAVE_FILE = Paths.get("tasks.txt").toAbsolutePath();
-    private static final String FORMAT_HEADER = "# ChoreTracker tasks v1";
+    private static final String PREVIOUS_HEADER = "# ChoreTracker tasks v1";
+    private static final String WEEK_HEADER = "# ChoreTracker tasks v2\t";
+
+    // Capture the week at launch so it stays consistent until the next restart.
+    private static final LocalDate CURRENT_WEEK =
+            LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
 
     public static List<Task> load() throws IOException {
         List<Task> tasks = new ArrayList<>();
@@ -23,8 +30,11 @@ public class TaskStore {
             return tasks;
         }
 
-        // Earlier saves had no header, weekly setting, or due date.
-        boolean hasHeader = !lines.isEmpty() && lines.get(0).equals(FORMAT_HEADER);
+        String firstLine = lines.isEmpty() ? "" : lines.get(0);
+        boolean hasSavedWeek = firstLine.startsWith(WEEK_HEADER);
+        boolean hasHeader = hasSavedWeek || firstLine.equals(PREVIOUS_HEADER);
+        LocalDate savedWeek = hasSavedWeek ? readSavedWeek(firstLine) : CURRENT_WEEK;
+
         for (int i = hasHeader ? 1 : 0; i < lines.size(); i++) {
             try {
                 tasks.add(readTask(lines.get(i), hasHeader));
@@ -32,7 +42,31 @@ public class TaskStore {
                 throw new IOException("Invalid task on line " + (i + 1) + ".", e);
             }
         }
+
+        if (savedWeek.isBefore(CURRENT_WEEK)) {
+            for (Task task : tasks) {
+                task.resetForWeek(CURRENT_WEEK);
+            }
+            // Save the new week immediately so the reset happens once.
+            save(tasks);
+        } else if (!hasSavedWeek && !tasks.isEmpty()) {
+            // Start tracking the week for older saves without changing their progress.
+            save(tasks);
+        }
         return tasks;
+    }
+
+    private static LocalDate readSavedWeek(String header) throws IOException {
+        LocalDate weekStart;
+        try {
+            weekStart = LocalDate.parse(header.substring(WEEK_HEADER.length()));
+        } catch (DateTimeParseException e) {
+            throw new IOException("Invalid week-start date on line 1.", e);
+        }
+        if (weekStart.getDayOfWeek() != DayOfWeek.MONDAY) {
+            throw new IOException("The saved week must start on a Monday.");
+        }
+        return weekStart;
     }
 
     private static Task readTask(String line, boolean hasHeader) {
@@ -70,7 +104,7 @@ public class TaskStore {
 
     public static void save(List<Task> tasks) throws IOException {
         List<String> lines = new ArrayList<>();
-        lines.add(FORMAT_HEADER);
+        lines.add(WEEK_HEADER + CURRENT_WEEK);
         for (Task task : tasks) {
             LocalDate dueDate = task.getDueDate();
             String date = dueDate == null ? "" : dueDate.toString();

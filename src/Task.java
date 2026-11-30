@@ -1,10 +1,13 @@
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 
 public class Task {
     private final String name;
     private final int targetMinutes;
     private final boolean weekly;
-    private final LocalDate dueDate;
+    private LocalDate dueDate;
     private int loggedMinutes;
     private boolean choreFinished;
 
@@ -61,6 +64,21 @@ public class Task {
 
     public void logMinutes(int minutes) {
         loggedMinutes += Math.min(minutes, targetMinutes - loggedMinutes);
+    }
+
+    public void resetForWeek(LocalDate weekStart) {
+        if (!isWeekly()) {
+            return;
+        }
+
+        choreFinished = false;
+        loggedMinutes = 0;
+
+        // Move past due dates to the same weekday in the new week.
+        if (dueDate != null && dueDate.isBefore(weekStart)) {
+            LocalDate dueWeek = dueDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            dueDate = dueDate.plusWeeks(ChronoUnit.WEEKS.between(dueWeek, weekStart));
+        }
     }
 
     @Override
